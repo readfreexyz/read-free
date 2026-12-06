@@ -28,7 +28,8 @@ public, like the repository.
 
 **When it alerts:** the run fails, and GitHub emails about it, when
 
-- an outlet fails, on most of its samples, twice a minute apart; or
+- an outlet fails, on most of its samples, twice a minute apart (the second time on other
+  articles, so two pages built differently in a row don't count); or
 - an outlet that used to answer this checker hasn't for a week (`BLIND_DAYS`).
 
 An outlet that has never answered (from GitHub's machines, NYT, FT, The Atlantic, WSJ and Reuters

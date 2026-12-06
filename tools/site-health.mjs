@@ -13,7 +13,8 @@
 // on archive.today's newest snapshot of a sample article (samples from the homepage, or the
 // site's feed when the homepage refuses), a few seconds apart. A CAPTCHA or a missing snapshot
 // is a skip; nothing is done to get past either.
-// A site that fails is checked once more, a minute later, before it counts as failed.
+// A site that fails is checked once more, a minute later and on other sample articles, before it
+// counts as failed.
 // --state keeps, run to run, which sites answered and since when they haven't (checks.track), for
 // the daily check (.github/workflows/site-health.yml): it then exits 1 when a site failed, or
 // when one that used to answer hasn't for a week; a site that has never answered is only listed.
@@ -66,11 +67,12 @@ async function get(url, { parse = true, timeoutMs = 25000 } = {}) {
   }
 }
 
-async function checkSite(id, spec) {
+async function checkSite(id, spec, checked = []) {
   const site = sites[id];
   if (!site) return { results: [{ check: 'adapter', status: 'fail', detail: `no adapter named ${id}` }], samples: [] };
   const home = await get(spec.home);
-  const { results, samples } = health.checkHome(site, home);
+  const { results, samples: found } = health.checkHome(site, home);
+  const samples = health.otherSamples(found, checked);
   // Up to perSite usable samples; a sample that can't be loaded (404, refused) is passed over,
   // up to MAX_TRIES in all.
   const perSample = [];
@@ -113,8 +115,8 @@ async function checkArchive(id, spec, samples) {
   return [last];
 }
 
-async function checkOnce(id, spec) {
-  const { results, samples } = await checkSite(id, spec);
+async function checkOnce(id, spec, checked = []) {
+  const { results, samples } = await checkSite(id, spec, checked);
   if (spec.method === 'swap') results.push(...await checkArchive(id, spec, samples));
   return { results, samples };
 }
@@ -126,10 +128,12 @@ for (const [id, spec] of Object.entries(specs)) {
   let { results, samples } = await checkOnce(id, spec);
   let state = health.overall(results);
   if (state === 'fail') {
-    // A bad minute on the site's side shouldn't count: once more, a minute later
-    console.log(`(${id} failed; checking again in ${RETRY_AFTER_MS / 1000} s)`);
+    // A bad minute on the site's side shouldn't count, nor two odd pages: once more, a minute
+    // later, on other samples (health.otherSamples).
+    const failedChecks = results.filter(r => r.status === 'fail').map(r => r.check).join(', ');
+    console.log(`(${id} failed: ${failedChecks}; checking again in ${RETRY_AFTER_MS / 1000} s${samples.length ? ', on other samples' : ''})`);
     await sleep(RETRY_AFTER_MS);
-    ({ results, samples } = await checkOnce(id, spec));
+    ({ results, samples } = await checkOnce(id, spec, samples));
     state = health.overall(results);
   }
   if (state === 'fail') failed = true;

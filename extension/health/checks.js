@@ -206,6 +206,15 @@
     });
   }
 
+  // The samples for a second look at a site that failed: those not checked the first time, so two
+  // odd pages in a row aren't taken for a change (Corriere's Economia, Salute and opinion pages are
+  // built differently, and two of them came first on 2026-12-04). A real change fails on the
+  // others too. The same samples again if there are no others.
+  function otherSamples(samples, checked) {
+    const others = samples.filter(url => !checked.includes(url));
+    return others.length ? others : samples;
+  }
+
   // A site's overall state: 'fail' if any check failed, 'skip' if nothing could be checked,
   // else 'pass'.
   function overall(results) {
@@ -278,7 +287,7 @@
     return { state: { v: 1, at: today, sites }, alerts, blind, never };
   }
 
-  const health = { unusable, checkHome, checkArticle, markerScripts, checkScript, combine, overall, splitSelectors, feedSamples, checkSnapshot, SNAPSHOT_MIN, track, BLIND_DAYS };
+  const health = { unusable, checkHome, checkArticle, markerScripts, checkScript, combine, otherSamples, overall, splitSelectors, feedSamples, checkSnapshot, SNAPSHOT_MIN, track, BLIND_DAYS };
   root.NYTFix = Object.assign(root.NYTFix || {}, { health });
   if (typeof module === 'object' && module.exports) module.exports = health;
 })(globalThis);

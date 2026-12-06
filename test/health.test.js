@@ -119,6 +119,15 @@ test('combine: a check fails only on most samples; a lone odd page is a note on 
   assert.deepEqual(health.combine([]), []);
 });
 
+test('otherSamples: a second look takes the samples not checked the first time, in order; the same ones if there are no others', () => {
+  const samples = ['a', 'b', 'c', 'd', 'e'];
+  assert.deepEqual(health.otherSamples(samples, []), samples, 'a first look takes them all');
+  assert.deepEqual(health.otherSamples(samples, ['a', 'b']), ['c', 'd', 'e']);
+  assert.deepEqual(health.otherSamples(samples, ['b', 'd']), ['a', 'c', 'e']);
+  assert.deepEqual(health.otherSamples(['a', 'b'], ['a', 'b']), ['a', 'b'], 'no others: the same again');
+  assert.deepEqual(health.otherSamples([], ['a']), []);
+});
+
 test("checkHome: today's stories first, menu links (LA Times' 2022 hub pages) last", () => {
   const latimes = require('../extension/sites/latimes.js');
   const html = `<!doctype html><html><head><title>Home</title></head><body>
