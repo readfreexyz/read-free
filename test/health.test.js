@@ -81,6 +81,18 @@ test("checkArticle, Corriere's other section layouts: the body and each part to 
   }
 });
 
+// Il Punto samples (newsletters as pages) still fail: no right-hand column to keep, and Prima
+// Ora's list-heavy issues fall short in paragraphs. Pinned here as they are, not fixed.
+test("checkArticle, Corriere's Il Punto: its body and text are found; it has no right-hand column, and a list-heavy issue falls short", () => {
+  const url = 'https://www.corriere.it/il-punto/la-rassegna/26_novembre_20/u-6f708192-a3b4-4f2a-9b3c-4d5e6f708xlk.shtml';
+  const withMarker = html => html.replace('</body>', "<script>var config = [{ events: [{ target: document, eventName: 'adblockActivated' }] }];</script></body>");
+  const results = health.checkArticle(corriere, specs.corriere, page(withMarker(corriereLivePageHtml({ layout: 'newsletter' })), url));
+  assert.deepEqual(results.map(r => [r.check, r.status]), [['article body', 'pass'], ['whole text sent', 'pass'], ['parts to keep', 'fail'], ['"adblockActivated" in the page', 'pass']]);
+  assert.equal(results.find(r => r.check === 'parts to keep').detail, 'not on the page: .aside-right', 'the table found as the article part');
+  const listed = health.checkArticle(corriere, specs.corriere, page(withMarker(corriereLivePageHtml({ layout: 'newsletter', listed: 3 })), url));
+  assert.deepEqual(status(listed, 'whole text sent'), ['fail'], 'all its text sent, half of it in lists');
+});
+
 test('checkArticle, a lift site without a length in its JSON-LD: minWords decides', () => {
   const url = 'https://www.theage.com.au/national/x-20261114-p61d87.html';
   assert.deepEqual(status(health.checkArticle(theage, specs.theage, page(nineLivePageHtml({ cut: false, prompt: false }), url)), 'whole text sent'), ['pass']);

@@ -17,6 +17,25 @@
 //   Salute pages, and Economia's, have header#header in place of #l-header, with the same bars
 //   inside. Economia's footer is another thing altogether (a list of links, no .container): not
 //   kept.
+// - Il Punto, the newsletters as pages (/il-punto/<series>/…: Prima Ora, La Rassegna,
+//   America-Cina, Extra per voi; 30 issues fetched 2026-12-04, structure only), is laid out like
+//   an email: the text is in .content blocks (no ids) in table cells, in a table of its own next
+//   to an empty <main>. All the text is sent: the blocks hold 100–102% of the JSON-LD's
+//   wordCount in every issue. But Prima Ora puts whole sections in bulleted lists, and the wall
+//   checks count words in <p> only: 36–88% of the wordCount there (3 of 11 issues under the 3/4
+//   the checks want), 99–101% in the other series. So the general signs (walledArticle) keep to
+//   the other layouts: on Il Punto, as before, only Piano's modal or its held event is a wall,
+//   and then the paragraphs decide (textOnPage): the wall comes off, with nothing fetched, where
+//   they make 3/4 (before, archive.today every time). The list-heavy issues still go to
+//   archive.today. With no snapshot, the wall stays off over the page's own whole text (before,
+//   it went back up); a snapshot with more paragraph text than the page takes the blocks' place
+//   (before, it went in above them), and it may lack the lists, which archive.today's text
+//   doesn't count either. None of the page's styles (Il Punto's stylesheet, the inline ones)
+//   clips or hides the blocks, their paragraphs and lists, or anything around them (all 30
+//   issues, checked rule by rule; its newsletter stylesheet 404s). It loads Piano,
+//   AbcTestPaywall and the ad-blocker loader like an article; what a wall removes there hasn't
+//   been seen, so live.keep keeps the table with the article part (inferred, like the other
+//   layouts). It has no right-hand column.
 // - The wall: Piano decides, then fires 'pno_abc_test:init', and Corriere's AbcTestPaywall either
 //   deletes every block after the first (an inline wall, #pno_wall_inline) or locks scrolling
 //   under Piano's modal (tp-scroll-prevented); other readers get Piano's full-page modal. Seen by
@@ -46,7 +65,11 @@
   // The article's blocks: in #content-to-read, or straight in the opinion pages' and letters'
   // column.
   const COLUMN = ':is(.body-article, .body-hp) > .columns > .column.is-7';
-  const BODY = `:is(#content-to-read, ${COLUMN}) > .content[id^="m"]`;
+  const ARTICLE = `:is(#content-to-read, ${COLUMN}) > .content[id^="m"]`;
+  // Il Punto's: in the cells of the newsletter's table (it has no other table at <body>'s level;
+  // nor do the other layouts).
+  const NEWSLETTER = 'body > table td > .content';
+  const BODY = `:is(${ARTICLE}, ${NEWSLETTER})`;
 
   const site = adapter.defineSite({
     id: 'corriere',
@@ -68,13 +91,14 @@
       keep: [
         ':is(#l-header, #header) > div > .container', // the top bar (logo, sign-in) and the section menu
         '#l-main > .wrapper > .container', // headline and article
-        `:is(#content-to-read, ${COLUMN})`, // the article
+        `:is(#content-to-read, ${COLUMN}, body > table)`, // the article (Il Punto: its table)
         '.aside-right', // the right-hand column
         ':is(#l-footer > div, body > .bck-footer) > .container', // the footer's content
       ].join(', '),
       wall: {
         services: ['piano'],
-        detect: adapter.anyOf(adapter.wallHeld, adapter.anyShown('.tp-modal'), adapter.walledArticle({ body: BODY, locked: false })),
+        // Not Il Punto's blocks: its lists aren't counted, so a list-heavy issue would look cut.
+        detect: adapter.anyOf(adapter.wallHeld, adapter.anyShown('.tp-modal'), adapter.walledArticle({ body: ARTICLE, locked: false })),
         hide: ['#pno_wall_inline', '.manona-wrapper'],
         type: adapter.textOnPage(BODY),
       },

@@ -1582,6 +1582,33 @@ test("corriere's opinion pages and columns (no #content-to-read): Piano's modal 
   }
 });
 
+test("corriere's Il Punto (newsletters in tables): Piano's modal comes off, with nothing fetched", async () => {
+  const url = 'https://www.corriere.it/il-punto/america-cina/26_novembre_20/t-708192a3-b4c5-4a3b-8c4d-5e6f70819xlk.shtml';
+  const page = boot({ url, html: corriereLivePageHtml({ layout: 'newsletter', listed: 1, pianoModal: true }) });
+  try {
+    await waitFor(() => /Removed Corriere's wall/.test(statusText(page) || ''));
+    assert.deepEqual(page.fetched, [], 'the whole text is on the page: no archive.today');
+    assert.ok(page.doc.querySelector('.tp-modal').hasAttribute('data-nytfix-hidden'));
+    assert.equal(page.doc.querySelectorAll('body > table td > .content').length, 6);
+    assert.equal(page.body(), null);
+  } finally {
+    page.close();
+  }
+});
+
+// Prima Ora's list-heavy issues: the paragraphs alone fall short of 3/4, so archive.today, as
+// before the newsletter had a body.
+test("corriere's Il Punto, an issue mostly in lists: under Piano's modal, archive.today is asked", async () => {
+  const url = 'https://www.corriere.it/il-punto/prima-ora/26_novembre_20/s-8192a3b4-c5d6-4b4c-9d5e-6f708192axlk.shtml';
+  const page = boot({ url, html: corriereLivePageHtml({ layout: 'newsletter', listed: 3, pianoModal: true }) });
+  try {
+    await waitFor(() => page.fetched.length);
+    assert.deepEqual(page.fetched, [newestUrl(url)]);
+  } finally {
+    page.close();
+  }
+});
+
 for (const lock of [false, true]) test(`spectator${lock ? ', scrolling locked' : ''}: the hidden paid part shows, Piano's slot and the fade go, with nothing fetched`, async () => {
   const url = 'https://spectator.com/article/will-nigel-farage-go-down-with-donald-trump/';
   const page = boot({ url, html: spectatorLivePageHtml({ paid: 'hidden', lock }) });

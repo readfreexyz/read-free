@@ -500,6 +500,24 @@ test("corriere's opinion pages, columns and letters: the whole text is there too
   }
 });
 
+test("corriere's Il Punto (newsletters in tables): Piano's modal comes off where the paragraphs make 3/4 of the text, and nothing else counts as a wall there", () => {
+  const url = 'https://www.corriere.it/il-punto/prima-ora/26_novembre_20/v-5e6f7081-92a3-4e1f-8a2b-3c4d5e6f7xlk.shtml';
+  const at = options => pageAt(corriereLivePageHtml({ layout: 'newsletter', ...options }), url);
+  assert.equal(corriere.isArticle(new URL(url).pathname), true);
+  assert.equal(at().querySelectorAll(corriere.live.body).length, 6, 'the text blocks, the plain one too, not the date, title or author');
+  assert.equal(paywall.isActive(at(), corriere), false, 'flagged paywalled, but all there');
+  assert.equal(paywall.wallType(at({ pianoModal: true }), corriere), 'lift', "Piano's modal just comes off");
+  const held = at();
+  held.documentElement.setAttribute('data-nytfix-held', 'pno_abc_test:init');
+  assert.equal(paywall.wallType(held, corriere), 'lift', 'its wall event held back');
+  assert.equal(paywall.wallType(at({ listed: 1, pianoModal: true }), corriere), 'lift', 'a list or two: the paragraphs still make 3/4');
+  // Prima Ora's list-heavy issues: the whole text is sent, but the checks count <p> words only.
+  assert.equal(paywall.isActive(at({ listed: 3 }), corriere), false, 'its lists uncounted, but no wall up: none taken for one');
+  assert.equal(paywall.wallType(at({ listed: 3, pianoModal: true }), corriere), 'paywall', "under 3/4 in paragraphs: archive.today, as before");
+  assert.equal(paywall.isActive(at({ onPage: 2 }), corriere), false, 'short of the JSON-LD alone is no wall here either');
+  assert.equal(paywall.wallType(at({ onPage: 2, pianoModal: true }), corriere), 'paywall', 'cut short, under the modal: archive.today');
+});
+
 test('spectator: the paid part hidden is a wall that just comes off; missing, archive.today fills in', () => {
   const url = 'https://spectator.com/article/x-y/';
   assert.equal(paywall.isActive(pageAt(spectatorLivePageHtml(), url), spectator), false);

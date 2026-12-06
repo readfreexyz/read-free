@@ -679,6 +679,28 @@ test("keepOnPage on Corriere's other section layouts: each part kept there goes 
   }
 });
 
+// Il Punto: the newsletter's table is kept with the article part (what a wall removes there
+// hasn't been seen either).
+test("keepOnPage on Corriere's Il Punto: the newsletter's table goes back if removed, the other parts too", async () => {
+  const { corriereLivePageHtml } = require('./fixtures.js');
+  const doc = parse(corriereLivePageHtml({ layout: 'newsletter' }));
+  const before = doc.body.innerHTML;
+  const parts = [...doc.querySelectorAll('header > div > .container, #l-main > .wrapper > .container, body > table, #l-footer > div > .container')];
+  assert.equal(parts.length, 5);
+  const stop = render.keepOnPage(doc, corriere().live.keep);
+  try {
+    for (const part of parts) {
+      part.remove();
+      await new Promise(r => setTimeout(r, 0));
+      assert.ok(part.isConnected, part.className || part.tagName);
+    }
+    assert.equal(doc.body.innerHTML, before, 'each where it was');
+    assert.equal(doc.querySelectorAll('body > table td > .content').length, 6);
+  } finally {
+    stop();
+  }
+});
+
 test("keepOnPage leaves the site's other changes alone: removals that don't hold the article, and moves", async () => {
   const { corriereLivePageHtml } = require('./fixtures.js');
   const doc = parse(corriereLivePageHtml());
