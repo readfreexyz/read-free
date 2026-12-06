@@ -483,6 +483,23 @@ test("corriere: the whole article on the page, so no wall until Piano's modal sh
   assert.equal(paywall.wallType(held, corriere), 'lift', 'its wall event held back: the text all there');
 });
 
+test("corriere's opinion pages, columns and letters: the whole text is there too, outside #content-to-read, so the same checks hold", () => {
+  for (const [layout, url] of [
+    ['opinion', 'https://www.corriere.it/opinioni/26_novembre_20/x-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4xlk.shtml'],
+    ['opinion', 'https://www.corriere.it/caffe-gramellini/26_novembre_20/y-2b3c4d5e-6f70-4b8c-9d0e-1f2a3b4c5xlk.shtml'],
+    ['letters', 'https://www.corriere.it/lodicoalcorriere/26_novembre_20/z-3c4d5e6f-7081-4c9d-8e1f-2a3b4c5d6xlk.shtml'],
+  ]) {
+    assert.equal(corriere.isArticle(new URL(url).pathname), true, url);
+    assert.equal(pageAt(corriereLivePageHtml({ layout }), url).querySelectorAll(corriere.live.body).length, 6, `${layout}: the text blocks, not the author line`);
+    assert.equal(paywall.isActive(pageAt(corriereLivePageHtml({ layout }), url), corriere), false, `${layout}: flagged paywalled, but all there`);
+    assert.equal(paywall.wallType(pageAt(corriereLivePageHtml({ layout, pianoModal: true }), url), corriere), 'lift', `${layout}: Piano's modal just comes off`);
+    assert.equal(paywall.wallType(pageAt(corriereLivePageHtml({ layout, onPage: 2 }), url), corriere), 'paywall', `${layout}: cut short of the JSON-LD: archive.today`);
+    const held = pageAt(corriereLivePageHtml({ layout }), url);
+    held.documentElement.setAttribute('data-nytfix-held', 'pno_abc_test:init');
+    assert.equal(paywall.wallType(held, corriere), 'lift', `${layout}: its wall event held back`);
+  }
+});
+
 test('spectator: the paid part hidden is a wall that just comes off; missing, archive.today fills in', () => {
   const url = 'https://spectator.com/article/x-y/';
   assert.equal(paywall.isActive(pageAt(spectatorLivePageHtml(), url), spectator), false);

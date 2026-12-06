@@ -655,6 +655,30 @@ test('keepOnPage puts back an article removed in pieces, nested removals include
   assert.equal(doc.getElementById('content-to-read'), null, 'stopped');
 });
 
+// Corriere's other section layouts (opinion pages and columns, letters, header#header): the same
+// parts, in each layout's own place. What the private-window wall removes on these pages hasn't
+// been seen; this only checks that each part, removed, would go back.
+test("keepOnPage on Corriere's other section layouts: each part kept there goes back if removed", async () => {
+  const { corriereLivePageHtml } = require('./fixtures.js');
+  for (const options of [{ layout: 'opinion' }, { layout: 'letters' }, { header: 'header' }]) {
+    const doc = parse(corriereLivePageHtml(options));
+    const before = doc.body.innerHTML;
+    const parts = [...doc.querySelectorAll('header > div > .container, #l-main > .wrapper > .container, .column:is(#content-to-read, .is-7), .aside-right, .bck-footer > .container')];
+    assert.equal(parts.length, 6, JSON.stringify(options));
+    const stop = render.keepOnPage(doc, corriere().live.keep);
+    try {
+      for (const part of parts) {
+        part.remove();
+        await new Promise(r => setTimeout(r, 0));
+        assert.ok(part.isConnected, `${JSON.stringify(options)}: ${part.className || part.id}`);
+      }
+      assert.equal(doc.body.innerHTML, before, 'each where it was');
+    } finally {
+      stop();
+    }
+  }
+});
+
 test("keepOnPage leaves the site's other changes alone: removals that don't hold the article, and moves", async () => {
   const { corriereLivePageHtml } = require('./fixtures.js');
   const doc = parse(corriereLivePageHtml());

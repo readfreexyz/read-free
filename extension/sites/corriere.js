@@ -5,6 +5,18 @@
 //   premium samples, fetched with no cookies). It marks them paywalled ("False").
 // - The local editions (milano.corriere.it, roma.…) are the same platform, under
 //   /notizie/<section>/.
+// - Some sections lay the page out differently (fetched 2026-12-04, structure only). Opinioni and
+//   the columns (Caffè Gramellini, Rampini's) have no #content-to-read: the same m-blocks sit
+//   straight in a narrower column of section.body-article (section.body-hp on the letters, Lo dico
+//   al Corriere), all the text again (835 of 835, 222 of 222, 1,677 of 1,677 words, and 425 of 425
+//   on a letter), and none of Corriere's stylesheets clips or hides them (checked rule by rule);
+//   they have no <footer> either, the footer's bar (.bck-footer) sits in <body>. Piano is set up
+//   there as on any article, so a wall there comes off, with nothing fetched (before, live.body
+//   matched nothing, and Piano's modal sent the reader to archive.today). AbcTestPaywall's inline
+//   cut reads #content-to-read, so it can't run on these pages; the letters don't load it. Some
+//   Salute pages, and Economia's, have header#header in place of #l-header, with the same bars
+//   inside. Economia's footer is another thing altogether (a list of links, no .container): not
+//   kept.
 // - The wall: Piano decides, then fires 'pno_abc_test:init', and Corriere's AbcTestPaywall either
 //   deletes every block after the first (an inline wall, #pno_wall_inline) or locks scrolling
 //   under Piano's modal (tp-scroll-prevented); other readers get Piano's full-page modal. Seen by
@@ -21,7 +33,9 @@
 //   main div.container), the right-hand column (.aside-right) and the footer's content
 //   (#l-footer > div > .container). Lifting the modal left a white page. live.keep names those
 //   parts, and anything removed that is or holds one is put back as it goes. Corriere's own
-//   widgets (comments, tags) redraw themselves and are left alone.
+//   widgets (comments, tags) redraw themselves and are left alone. That was seen on a standard
+//   page; on the other layouts (above) live.keep names the same parts in their own places
+//   (:is(…) inside each part), though what the wall removes there hasn't been seen.
 // - The cookie-consent wall (pay or accept) is a separate choice and is left alone, as is the
 //   "reading on another device" notice (.modal-access). The consent wall pins <body>
 //   (position: fixed), so locked scrolling isn't taken as a sign of the paywall here.
@@ -29,7 +43,10 @@
   'use strict';
 
   const adapter = root.NYTFix?.adapter || require('../src/adapter.js');
-  const BODY = '#content-to-read > .content[id^="m"]';
+  // The article's blocks: in #content-to-read, or straight in the opinion pages' and letters'
+  // column.
+  const COLUMN = ':is(.body-article, .body-hp) > .columns > .column.is-7';
+  const BODY = `:is(#content-to-read, ${COLUMN}) > .content[id^="m"]`;
 
   const site = adapter.defineSite({
     id: 'corriere',
@@ -46,12 +63,14 @@
     isArticle: path => /\/\d{2}_[a-z]+_\d{1,2}\/[a-z0-9-]+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-z]{12}\.shtml$/.test(path),
     live: {
       body: BODY,
+      // One selector per part, each layout's place for it inside (site health checks that every
+      // part is on a sample page).
       keep: [
-        '#l-header > div > .container', // the top bar (logo, sign-in) and the section menu
+        ':is(#l-header, #header) > div > .container', // the top bar (logo, sign-in) and the section menu
         '#l-main > .wrapper > .container', // headline and article
-        '#content-to-read',
+        `:is(#content-to-read, ${COLUMN})`, // the article
         '.aside-right', // the right-hand column
-        '#l-footer > div > .container',
+        ':is(#l-footer > div, body > .bck-footer) > .container', // the footer's content
       ].join(', '),
       wall: {
         services: ['piano'],

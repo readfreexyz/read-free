@@ -1568,6 +1568,20 @@ test("corriere: Piano's modal over the whole article comes off, with nothing fet
   }
 });
 
+test("corriere's opinion pages and columns (no #content-to-read): Piano's modal comes off, with nothing fetched", async () => {
+  const url = 'https://www.corriere.it/caffe-gramellini/26_novembre_20/y-2b3c4d5e-6f70-4b8c-9d0e-1f2a3b4c5xlk.shtml';
+  const page = boot({ url, html: corriereLivePageHtml({ layout: 'opinion', pianoModal: true }) });
+  try {
+    await waitFor(() => /Removed Corriere's wall/.test(statusText(page) || ''));
+    assert.deepEqual(page.fetched, [], 'the whole text is on the page: no archive.today');
+    assert.ok(page.doc.querySelector('.tp-modal').hasAttribute('data-nytfix-hidden'));
+    assert.equal(page.doc.querySelectorAll('.column.is-7 > .content[id^="m"]').length, 6);
+    assert.equal(page.body(), null);
+  } finally {
+    page.close();
+  }
+});
+
 for (const lock of [false, true]) test(`spectator${lock ? ', scrolling locked' : ''}: the hidden paid part shows, Piano's slot and the fade go, with nothing fetched`, async () => {
   const url = 'https://spectator.com/article/will-nigel-farage-go-down-with-donald-trump/';
   const page = boot({ url, html: spectatorLivePageHtml({ paid: 'hidden', lock }) });

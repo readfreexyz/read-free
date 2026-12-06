@@ -68,6 +68,19 @@ test('checkArticle, a guard site: the whole text sent, the parts to keep there, 
   assert.deepEqual(status(health.checkArticle(corriere, specs.corriere, page(corriereLivePageHtml(), url)), '"adblockActivated" in the page'), ['fail'], 'the event renamed');
 });
 
+test("checkArticle, Corriere's other section layouts: the body and each part to keep are found there too", () => {
+  const withMarker = html => html.replace('</body>', "<script>var config = [{ events: [{ target: document, eventName: 'adblockActivated' }] }];</script></body>");
+  assert.equal(health.splitSelectors(corriere.live.keep).length, 5, "the same five parts, each layout's version inside");
+  for (const [options, url] of [
+    [{ layout: 'opinion' }, 'https://www.corriere.it/opinioni/26_novembre_20/x-1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4xlk.shtml'],
+    [{ layout: 'letters' }, 'https://www.corriere.it/lodicoalcorriere/26_novembre_20/z-3c4d5e6f-7081-4c9d-8e1f-2a3b4c5d6xlk.shtml'],
+    [{ header: 'header' }, 'https://www.corriere.it/salute/26_novembre_20/w-4d5e6f70-8192-4d0e-9f2a-3b4c5d6e7xlk.shtml'],
+  ]) {
+    const results = health.checkArticle(corriere, specs.corriere, page(withMarker(corriereLivePageHtml(options)), url));
+    assert.deepEqual(results.map(r => [r.check, r.status]), [['article body', 'pass'], ['whole text sent', 'pass'], ['parts to keep', 'pass'], ['"adblockActivated" in the page', 'pass']], JSON.stringify(options));
+  }
+});
+
 test('checkArticle, a lift site without a length in its JSON-LD: minWords decides', () => {
   const url = 'https://www.theage.com.au/national/x-20261114-p61d87.html';
   assert.deepEqual(status(health.checkArticle(theage, specs.theage, page(nineLivePageHtml({ cut: false, prompt: false }), url)), 'whole text sent'), ['pass']);

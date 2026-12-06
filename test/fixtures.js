@@ -538,19 +538,40 @@ function nationalpostSnapshotHtml({ paragraphs = 12 } = {}) {
     ${snapDivs(paragraphs / 2, 'NP more')}</div></section></article></main></div>`);
 }
 
-// Corriere: the whole article in div.content blocks in #content-to-read (onPage of blocks).
+// Corriere: the whole article in div.content blocks (onPage of blocks).
+// layout: by section, as fetched on 2026-12-04 (structure only):
+//   'article'  most sections and the local editions: the blocks in #content-to-read
+//   'opinion'  Opinioni and the columns (Caffè Gramellini, Rampini's): the blocks straight in a
+//              narrower column of section.body-article, no #content-to-read, no <footer> (the
+//              footer's bar sits in <body>), no has-wall on the wrapper
+//   'letters'  Lo dico al Corriere: the same column in section.body-hp, the usual footer
+// header: 'l-header', or 'header' (some Salute pages, and Economia's: header#header, the same
+// bars inside it). Economia's footer, which has no .container, isn't drawn here.
 // consent: the cookie-consent wall up, <body> pinned.
-function corriereLivePageHtml({ blocks = 6, onPage = blocks, pianoModal = false, consent = false } = {}) {
+function corriereLivePageHtml({ blocks = 6, onPage = blocks, pianoModal = false, consent = false, layout = 'article', header = 'l-header' } = {}) {
   const content = Array.from({ length: onPage }, (_, i) => `<div id="m728${i}0-1-2" class="content"><p class="chapter-paragraph">Paragraph ${i + 1}. ${LOREM}</p></div>`).join('');
-  return `<!doctype html><html><head>${ldScript({ isAccessibleForFree: 'False', hasPart: { '@type': 'WebPageElement', isAccessibleForFree: 'False' }, wordCount: fillerWords(blocks) })}</head>
-<body${consent ? ' style="position: fixed; top: 0"' : ''}><header id="l-header"><div class="header header--topbar"><div class="container"><a class="logo">Corriere della Sera</a><a>Accedi</a></div></div>
-  <div class="bck-header"><div class="container is-pd-t-0"><nav class="menu__nav"><a>Cronaca</a><a>Politica</a></nav></div></div></header>
-<main id="l-main"><div class="wrapper has-wall"><div class="container"><section class="body-article"><h1 class="title-art">Headline</h1><div class="columns is-custom-2"><div id="content-to-read" class="column is-8">
+  const aside = '<aside class="column is-4"><div class="aside-right"><h3>I più letti</h3></div></aside>';
+  const footerBar = '<div class="bck-footer"><div class="container"><p>Copyright and company details, long enough to read like a line.</p></div></div>';
+  const top = header === 'header'
+    ? `<header id="header" class="header_homepage"><div class="header header--topbar"><div class="container"><a class="logo">Corriere della Sera</a><a>Accedi</a></div></div>
+  <div class="bck-header-salute"><div class="container"><nav class="menu__nav"><a>Alimentazione</a><a>Benessere</a></nav></div></div></header>`
+    : `<header id="l-header"><div class="header header--topbar"><div class="container"><a class="logo">Corriere della Sera</a><a>Accedi</a></div></div>
+  <div class="bck-header"><div class="container is-pd-t-0"><nav class="menu__nav"><a>Cronaca</a><a>Politica</a></nav></div></div></header>`;
+  const kind = layout === 'letters' ? 'hp' : 'article';
+  const main = layout === 'article'
+    ? `<div class="wrapper has-wall"><div class="container"><section class="body-article"><h1 class="title-art">Headline</h1><div class="columns is-custom-2"><div id="content-to-read" class="column is-8">
   <p class="summary-art">A summary line long enough to read like a sentence of the article.</p>
   <div id="m72784-1-2" class="bck-media-image"><img src="https://images2.corriereobjects.it/x.jpg"></div>${content}
   <div id="pno-in-article-abbonato" class="chapter"></div>
-</div><aside class="column is-4"><div class="aside-right"><h3>I più letti</h3></div></aside></div></section></div></div></main>
-<footer id="l-footer"><div class="bck-footer"><div class="container"><p>Copyright and company details, long enough to read like a line.</p></div></div></footer>
+</div>${aside}</div></section></div></div>`
+    : `<div class="wrapper${layout === 'letters' ? ' has-wall' : ''}"><div class="container"><section class="header-${kind}"><h1 class="title-art">Headline</h1></section><section class="body-${kind}"><div class="columns"><div class="column is-7">
+  <div class="widget-audio-article"></div>${content}
+  <div class="content fxr-between-center"><a>Author</a></div>
+</div>${aside}</div></section></div></div>`;
+  return `<!doctype html><html><head>${ldScript({ isAccessibleForFree: 'False', hasPart: { '@type': 'WebPageElement', isAccessibleForFree: 'False' }, wordCount: fillerWords(blocks) })}</head>
+<body${consent ? ' style="position: fixed; top: 0"' : ''}>${top}
+<main id="l-main">${main}</main>
+${layout === 'opinion' ? footerBar : `<footer id="l-footer">${footerBar}</footer>`}
 <div data-overlay="" class="modal-overlay is-access is-hidden"><div class="modal-access"><p>Reading on another device: a notice long enough to look like a paragraph.</p></div></div>
 ${pianoModal ? '<div class="tp-modal"><iframe></iframe></div><div class="tp-backdrop"></div>' : ''}</body></html>`;
 }
