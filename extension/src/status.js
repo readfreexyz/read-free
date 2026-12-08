@@ -127,7 +127,10 @@
     const win = doc.defaultView;
     const host = el(doc, 'div', '');
     host.id = HOST_ID;
-    const shadow = host.attachShadow({ mode: 'open' });
+    // Closed: the page's scripts can't reach in, to read the reader's tally in the donation ask or
+    // press its buttons. The extension keeps its own way in, which the page can't see either.
+    const shadow = host.attachShadow({ mode: 'closed' });
+    host.nytfixShadow = shadow;
     addStyles(win, shadow, doc);
     const bar = el(doc, 'div', 'bar');
     bar.setAttribute('role', 'status');

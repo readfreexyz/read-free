@@ -15,6 +15,17 @@ const has = cmd => spawnSync('/bin/sh', ['-c', `command -v ${cmd}`]).status === 
 const missing = ['git', 'ssh-keygen', 'curl'].filter(cmd => !has(cmd));
 const skip = missing.length ? `needs ${missing.join(', ')}` : process.platform === 'win32' && 'not on Windows';
 
+
+// The extension's copy of the release key (settings.RELEASE_KEY), set to a test key's: the build
+// checks it's the key that signs
+function withReleaseKey(repo, signerLine) {
+  const file = path.join(repo, 'extension', 'src', 'settings.js');
+  const text = fs.readFileSync(file, 'utf8');
+  const keyed = text.replace(/^  const RELEASE_KEY = .*$/m, `  const RELEASE_KEY = '${signerLine.split(' ').slice(-2).join(' ')}';`);
+  if (keyed === text) throw new Error('no RELEASE_KEY line in settings.js');
+  fs.writeFileSync(file, keyed);
+}
+
 test('publish: checks the release, then the mirror and the site', { skip }, async t => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'readfree-publish-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -31,6 +42,7 @@ test('publish: checks the release, then the mirror and the site', { skip }, asyn
     .replace(/^SIGNER=.*$/m, `SIGNER='${signer}'`));
   const repo = path.join(tmp, 'repo');
   for (const dir of ['extension', 'website']) fs.cpSync(path.join(ROOT, dir), path.join(repo, dir), { recursive: true });
+  withReleaseKey(repo, signer);
   git(repo, 'init', '-q');
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'x');

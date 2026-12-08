@@ -1,9 +1,9 @@
-// Site health checks (extension/health/checks.js): structure checks on fetched pages.
+// Site health checks (tools/health/checks.js): structure checks on fetched pages.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { JSDOM } = require('jsdom');
-const health = require('../extension/health/checks.js');
-const specs = require('../extension/health/specs.js');
+const health = require('../tools/health/checks.js');
+const specs = require('../tools/health/specs.js');
 const nyt = require('../extension/sites/nyt.js');
 const corriere = require('../extension/sites/corriere.js');
 const [theage] = require('../extension/sites/nine.js');

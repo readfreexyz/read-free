@@ -155,6 +155,13 @@ test('an action: a button that stays past the hide time, the pointer leaving, an
   assert.equal(bar.host.isConnected, false, 'its × closes it');
 });
 
+test("the page's scripts can't reach into the bar", () => {
+  const { bar } = setup();
+  assert.equal(bar.host.shadowRoot, null, 'closed: page scripts see no shadow root');
+  assert.equal(bar.host.nytfixShadow, bar.shadow, "the extension's own way in");
+  bar.remove();
+});
+
 test('an action can be a link (https only), and stays too', async () => {
   const { bar, q } = setup();
   bar.finish('error', 'Read it there.', { action: { text: 'Open it on archive.ph', href: 'https://archive.ph/20261114130000/x' }, hideAfterMs: 10 });

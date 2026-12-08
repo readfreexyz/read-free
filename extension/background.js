@@ -288,6 +288,8 @@ async function fetchArchive(url, timeoutMs = 20000) {
     // credentials: send archive.today cookies, e.g. from a CAPTCHA solved in a tab.
     const res = await fetch(url, { credentials: 'include', signal: ctrl.signal });
     answered = true;
+    // Redirects are followed: only to archive.today, over https
+    if (res.url && !archive.isArchiveUrl(res.url)) return { ok: false, error: `${new URL(url).hostname} sent the request somewhere else` };
     const body = await res.text();
     return { ok: true, status: res.status, url: res.url, body };
   } catch (e) {

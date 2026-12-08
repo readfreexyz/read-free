@@ -7,6 +7,7 @@
 # Run it by hand from the repository's Actions tab: "Fail on purpose" checks the email arrives.
 # GitHub pauses scheduled runs in a public repository after 60 days without a commit; any push,
 # or Enable workflow on the Actions tab, starts them again.
+# Each action is pinned to a commit, with its version beside it: a tag can be moved to other code.
 name: Site health
 
 on:
@@ -31,14 +32,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: What the last run kept
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .health-state.json
           key: site-health-state-${{ github.run_id }}
@@ -47,7 +48,7 @@ jobs:
         run: node tools/site-health.mjs --samples 2 --state .health-state.json
       - name: Keep it for the next run
         if: always()
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .health-state.json
           key: site-health-state-${{ github.run_id }}

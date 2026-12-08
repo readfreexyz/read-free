@@ -31,6 +31,8 @@ DIST=${READFREE_DIST:-"$ROOT/dist"}
 INSTALLER=${READFREE_INSTALLER:-"$ROOT/website/install.sh"}
 # The Windows installer holds the same key and addresses (as $SIGNER and $RELEASE_URLS)
 PS_INSTALLER="$ROOT/website/install.ps1"
+# The extension's copy of the key (RELEASE_KEY), for the "new version" notice (src/release.js)
+SETTINGS="$ROOT/extension/src/settings.js"
 NAMESPACE=read-free-release
 PRINCIPAL=read-free
 AMO_SERVICE=read-free-amo # in the Keychain; the same as tools/firefox-release.mjs's KEYCHAIN
@@ -55,6 +57,11 @@ keygen() {
   if [ -f "$PS_INSTALLER" ]; then
     sed "s|^\\\$SIGNER = .*\$|\$SIGNER = '$line'|" "$PS_INSTALLER" > "$PS_INSTALLER.tmp" && mv "$PS_INSTALLER.tmp" "$PS_INSTALLER"
     grep -qF "\$SIGNER = '$line'" "$PS_INSTALLER" || die "couldn't write the key into $PS_INSTALLER"
+  fi
+  # The extension checks latest.txt's signature itself before saying a new version is out
+  if [ -f "$SETTINGS" ]; then
+    sed "s|^  const RELEASE_KEY = .*\$|  const RELEASE_KEY = '$1 $2';|" "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+    grep -qF "  const RELEASE_KEY = '$1 $2';" "$SETTINGS" || die "couldn't write the key into $SETTINGS"
   fi
   echo "key: $KEY (private: keep it, and its passphrase, safe)"
   echo "public half: in $INSTALLER; commit it"
@@ -82,6 +89,8 @@ build() {
   case "$line" in "$PRINCIPAL namespaces=\"$NAMESPACE\" ssh-ed25519 "*) ;; *) die "$INSTALLER has no signing key yet (tools/release.sh keygen)" ;; esac
   if [ -f "$KEY.pub" ]; then pub=$(cut -d' ' -f2 "$KEY.pub"); else pub=$(ssh-keygen -y -f "$KEY" | cut -d' ' -f2); fi
   [ "$pub" = "${line##* }" ] || die "$KEY isn't the key in $INSTALLER"
+  git -C "$REPO" show HEAD:extension/src/settings.js | grep -qxF "  const RELEASE_KEY = 'ssh-ed25519 $pub';" \
+    || die "the committed extension/src/settings.js doesn't have this key as RELEASE_KEY (tools/release.sh keygen writes it)"
   # The site: the first release address. index.html shows it in a command people paste into a
   # shell, so only plain characters
   site=$(sed -n "s/^RELEASE_URLS='\(.*\)'\$/\1/p" "$INSTALLER" | head -n 1 | awk '{ print $1 }')

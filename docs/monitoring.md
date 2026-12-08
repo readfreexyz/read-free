@@ -7,9 +7,9 @@ report a problem in one click.
 ## The daily check
 
 `.github/workflows/site-health.yml` runs `tools/site-health.mjs` every day at 05:23 UTC on
-GitHub's machines. For each outlet (`extension/health/specs.js`) it fetches the homepage and two
+GitHub's machines. For each outlet (`tools/health/specs.js`) it fetches the homepage and two
 sample articles, signed out, saying it's a script (Node's own user agent), and checks what the
-adapter relies on (`extension/health/checks.js`):
+adapter relies on (`tools/health/checks.js`):
 
 - **article links:** the homepage still links articles at the addresses the adapter expects;
 - **article body:** the adapter's `live.body` still finds the article;

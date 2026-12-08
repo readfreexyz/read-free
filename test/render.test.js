@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const render = require('../extension/src/render.js');
+// jsdom's clicks are all made by script, which the extension's buttons ignore on a real page
+globalThis.NYTFix.acceptScriptClicks = true;
 const nyt = require('../extension/sites/nyt.js');
 const { parse, livePageHtml } = require('./fixtures.js');
 
@@ -141,6 +143,21 @@ test('the function apply returns takes the swap out again exactly', () => {
   const before = doc.body.innerHTML;
   applyTo(doc)();
   assert.equal(doc.body.innerHTML, before);
+});
+
+test("the banner's buttons ignore clicks the page's scripts make", () => {
+  const doc = parse(livePageHtml());
+  let called = 0;
+  applyTo(doc, { onRestore: () => { called++; } });
+  globalThis.NYTFix.acceptScriptClicks = false;
+  try {
+    doc.getElementById('nytfix-banner').querySelector('button').click();
+  } finally {
+    globalThis.NYTFix.acceptScriptClicks = true;
+  }
+  assert.equal(called, 0);
+  doc.getElementById('nytfix-banner').querySelector('button').click();
+  assert.equal(called, 1);
 });
 
 test("the banner's restore button hands off to onRestore", () => {
@@ -525,6 +542,14 @@ test('showBanner replaces any previous banner', () => {
   assert.equal(banners.length, 1);
   assert.equal(banners[0].dataset.kind, 'error');
   assert.equal(banners[0].getAttribute('role'), 'alert');
+});
+
+test("showBanner's links: https or an email, written out in full", () => {
+  const doc = parse(livePageHtml());
+  const links = ['https://archive.ph/20261114130000/x', 'mailto:hello@readfree.example?subject=x', 'javascript:alert(1)', 'https:archive.ph/x', '//evil.example/x', '/x', 'http://archive.ph/x', null]
+    .map(href => ({ text: String(href), href }));
+  render.showBanner(doc, nyt, { kind: 'info', message: 'm', links });
+  assert.deepEqual([...doc.querySelectorAll('#nytfix-banner a')].map(a => a.getAttribute('href')), ['https://archive.ph/20261114130000/x', 'mailto:hello@readfree.example?subject=x']);
 });
 
 test('relativeTime picks minutes, hours or days', () => {

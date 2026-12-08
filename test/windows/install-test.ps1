@@ -44,13 +44,16 @@ try {
   $url = "https://localhost:$port/"
   $site = Join-Path $tmp 'site'
   New-Item -ItemType Directory -Path $site | Out-Null
+  # A second address on the same server: /b/
+  $second = Join-Path $tmp 'second'
+  New-Item -ItemType Directory -Path $second | Out-Null
   $cert = New-SelfSignedCertificate -DnsName 'localhost' -CertStoreLocation Cert:\LocalMachine\My -NotAfter (Get-Date).AddDays(1)
   $pfx = Join-Path $tmp 'tls.pfx'
   Export-PfxCertificate -Cert $cert -FilePath $pfx -Password (ConvertTo-SecureString 'readfree' -AsPlainText -Force) | Out-Null
   $cer = Join-Path $tmp 'tls.cer'
   Export-Certificate -Cert $cert -FilePath $cer | Out-Null
   Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-  $server = Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList "`"$(Join-Path $PSScriptRoot 'serve.js')`" `"$site`" `"$pfx`" $port" -PassThru -NoNewWindow
+  $server = Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList "`"$(Join-Path $PSScriptRoot 'serve.js')`" `"$site`" `"$pfx`" $port `"$second`"" -PassThru -NoNewWindow
   Start-Sleep -Seconds 2
 
   # A release of the extension at $Version, signed with $With (namespace $Namespace), put on the site
@@ -74,10 +77,10 @@ try {
   }
 
   # The installer, with the test key and address written in (as tools/release.sh does)
-  function Write-Installer([string]$Allowed, [string]$Path) {
+  function Write-Installer([string]$Allowed, [string]$Path, [string]$Urls = $url) {
     $text = [IO.File]::ReadAllText((Join-Path $root 'website\install.ps1'))
     # ($$ in a replacement is a literal $)
-    $text = $text -replace "(?m)^\`$SIGNER = .*$", "`$`$SIGNER = '$Allowed'" -replace "(?m)^\`$RELEASE_URLS = .*$", "`$`$RELEASE_URLS = '$url'"
+    $text = $text -replace "(?m)^\`$SIGNER = .*$", "`$`$SIGNER = '$Allowed'" -replace "(?m)^\`$RELEASE_URLS = .*$", "`$`$RELEASE_URLS = '$Urls'"
     [IO.File]::WriteAllText($Path, $text)
   }
   $installer = Join-Path $tmp 'install.ps1'
@@ -154,6 +157,18 @@ try {
   Remove-Item "$latest.sig"; [void](Run $keygen "-q -Y sign -f `"$key`" -n read-free-release `"$latest`"")
   $r = Expect-Refused 'a zip holding another version'
   Check ($r.Out -match "doesn't hold Read Free 1\.0\.12") 'another version: why'
+
+  # An address with an older release (behind, or in the wrong hands) doesn't hold back a newer
+  # one at the next
+  Publish-Release '1.0.9'
+  Copy-Item -Path (Join-Path $site '*') -Destination $second
+  Publish-Release '1.0.11'
+  $two = Join-Path $tmp 'two-addresses.ps1'
+  Write-Installer $signer $two "$($url)b/ $url"
+  $r = Invoke-Installer $two 'update'
+  Write-Host $r.Out
+  Check ($r.Code -eq 0 -and (& $installed) -eq '1.0.11' -and (& $leftovers) -eq 0) 'two addresses: the newer release, at the second, is installed'
+  Check ($r.Out -match [regex]::Escape("updated: 1.0.10 -> 1.0.11 (from $url)")) 'two addresses: from the second'
 
   # A copy without a key refuses to run, before fetching anything
   $nokey = Join-Path $tmp 'nokey.ps1'

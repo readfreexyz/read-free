@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { execFileSync } = require('node:child_process');
 const { memoryArea } = require('./fixtures.js');
 const { importedScripts } = require('../extension/src/update.js');
 
@@ -15,7 +16,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 // page with no importScripts, given the same files first (tools/firefox.mjs), and a manifest with
 // Mozilla's settings. permissions: chrome.permissions, for Firefox (src/access.js). speed: its
 // timers run this much faster.
-function worker({ sync = memoryArea(), local = memoryArea(), version = '0.21.0', fetch = async () => { throw new Error('offline'); }, speed = 1, session = null, windows = false, firefox = false, permissions = null } = {}) {
+function worker({ sync = memoryArea(), local = memoryArea(), version = '0.21.0', fetch = async () => { throw new Error('offline'); }, speed = 1, session = null, windows = false, firefox = false, permissions = null, releaseKey = null } = {}) {
   const calls = [];
   const listeners = { message: [], changed: [], alarm: [], installed: [], removed: [], updated: [], windowGone: [] };
   const alarms = {};
@@ -39,7 +40,7 @@ function worker({ sync = memoryArea(), local = memoryArea(), version = '0.21.0',
     ...(windows ? { windows: { get: async () => ({ left: 100, top: 50, width: 1400, height: 900 }), create: async details => { calls.push(['window', details]); return { id: 70, tabs: [{ id: 700 }] }; }, remove: async id => { calls.push(['closed', id]); for (const fn of listeners.windowGone) fn(id); }, onRemoved: { addListener: fn => listeners.windowGone.push(fn) } } } : {}),
     ...(permissions ? { permissions } : {}),
   };
-  const context = vm.createContext({ chrome, console, setTimeout: (fn, ms) => setTimeout(fn, ms / speed), clearTimeout, setInterval, clearInterval, URL, AbortController, fetch });
+  const context = vm.createContext({ chrome, console, setTimeout: (fn, ms) => setTimeout(fn, ms / speed), clearTimeout, setInterval, clearInterval, URL, AbortController, fetch, crypto, atob, TextEncoder, TextDecoder });
   context.self = context;
   const run = f => vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), context);
   const source = fs.readFileSync(path.join(EXT, 'background.js'), 'utf8');
@@ -49,6 +50,8 @@ function worker({ sync = memoryArea(), local = memoryArea(), version = '0.21.0',
     context.importScripts = (...files) => files.forEach(run);
     run('background.js');
   }
+  // A release key made for the test, in place of the project's: latest.txt is believed only signed
+  if (releaseKey) context.NYTFix.settings.RELEASE_KEY = releaseKey;
   const send = (msg, sender, respond = () => {}) => listeners.message[0](msg, sender, respond);
   const changeSettings = value => { for (const fn of listeners.changed) fn({ settings: { newValue: value } }, 'sync'); };
   const changeLocal = (key, value) => { for (const fn of listeners.changed) fn({ [key]: { newValue: value } }, 'local'); };
@@ -114,6 +117,21 @@ test('toolbar icon: grey while off everywhere, and on a tab whose site is off', 
 const DAY = 24 * 60 * 60 * 1000;
 const releaseRecord = (version, ageMs = 2 * DAY) => ({ version, date: Date.now() - ageMs, checkedAt: Date.now(), retryAt: 0, seenAt: Date.now() - ageMs });
 const latestTxt = (version, date) => `read-free-release 1\nversion=${version}\nzip=read-free-${version}.zip\nsha256=${'a'.repeat(64)}\nsize=1\ndate=${date}\n`;
+// latest.txt and its signature, as tools/release.sh makes them, with a key made for the test
+function signedRelease(text) {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'readfree-bg-'));
+  try {
+    const key = path.join(dir, 'key');
+    const file = path.join(dir, 'latest.txt');
+    execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'read-free', '-f', key]);
+    fs.writeFileSync(file, text);
+    execFileSync('ssh-keygen', ['-q', '-Y', 'sign', '-f', key, '-n', 'read-free-release', file]);
+    return { key: fs.readFileSync(`${key}.pub`, 'utf8').split(' ').slice(0, 2).join(' '), text, sig: fs.readFileSync(`${file}.sig`, 'utf8') };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+const served = body => ({ ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode(body).buffer });
 const settle = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
 test('a newer version: an arrow on the toolbar icon and a tooltip saying so, once it is a day old', async () => {
@@ -135,9 +153,10 @@ test('a newer version: an arrow on the toolbar icon and a tooltip saying so, onc
 
 test('the daily check: an hourly alarm made once, asking the site at most daily; never at start', async () => {
   const asked = [];
-  const fetch = async url => { asked.push(url); return { ok: true, text: async () => latestTxt('0.22.0', new Date(Date.now() - 2 * DAY).toISOString().slice(0, 19) + 'Z') }; };
+  const release = signedRelease(latestTxt('0.22.0', new Date(Date.now() - 2 * DAY).toISOString().slice(0, 19) + 'Z'));
+  const fetch = async url => { asked.push(url); return served(url.endsWith('.sig') ? release.sig : release.text); };
   const local = memoryArea();
-  const w = worker({ local, fetch });
+  const w = worker({ local, fetch, releaseKey: release.key });
   await settle();
   assert.deepEqual(asked, [], 'nothing fetched when the service worker starts');
   assert.deepEqual(JSON.parse(JSON.stringify(w.alarms['nytfix:release'])), { name: 'nytfix:release', delayInMinutes: 1, periodInMinutes: 60 });
@@ -146,12 +165,12 @@ test('the daily check: an hourly alarm made once, asking the site at most daily;
   assert.deepEqual(asked, []);
   w.fireAlarm('nytfix:release');
   await settle();
-  assert.deepEqual(asked, ['https://readfree.xyz/latest.txt']);
+  assert.deepEqual(asked.sort(), ['https://readfree.xyz/latest.txt', 'https://readfree.xyz/latest.txt.sig', 'https://readfreexyz.github.io/latest.txt', 'https://readfreexyz.github.io/latest.txt.sig'], 'every address, with the signature');
   assert.equal(local.data.release.version, '0.22.0');
   assert.deepEqual(w.last('text'), { text: '' }, 'just learned of it: held for two hours (release.HOLD)');
   w.fireAlarm('nytfix:release');
   await settle();
-  assert.equal(asked.length, 1, 'at most once a day');
+  assert.equal(asked.length, 4, 'at most once a day');
 });
 
 test("the content script's question: what's known, from the saved record, nothing fetched; only its own", async () => {
@@ -301,9 +320,13 @@ test('a failed fetch says why: unreachable, cut off, or only slow', async () => 
   });
   const aborted = signal => new Promise((_, no) => signal.addEventListener('abort', () => no(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
   assert.deepEqual(await ask(async () => { throw new TypeError('Failed to fetch'); }), { ok: false, error: 'Failed to fetch', reason: 'unreachable' });
-  assert.deepEqual(await ask(async () => ({ status: 200, url: 'x', text: async () => { throw new TypeError('network error'); } })), { ok: false, error: 'network error', reason: 'cut-off' });
+  assert.deepEqual(await ask(async () => ({ status: 200, url: 'https://archive.ph/x', text: async () => { throw new TypeError('network error'); } })), { ok: false, error: 'network error', reason: 'cut-off' });
   assert.deepEqual(await ask((url, { signal }) => aborted(signal)), { ok: false, error: 'timed out after 0 s' });
-  assert.deepEqual(await ask(async (url, { signal }) => ({ status: 200, url: 'x', text: () => aborted(signal) })), { ok: false, error: 'timed out after 0 s' }, 'slow partway is a timeout too');
+  assert.deepEqual(await ask(async (url, { signal }) => ({ status: 200, url: 'https://archive.ph/x', text: () => aborted(signal) })), { ok: false, error: 'timed out after 0 s' }, 'slow partway is a timeout too');
+  // Redirected off archive.today, or to plain http: not read
+  for (const elsewhere of ['https://evil.example/x', 'http://archive.ph/x']) {
+    assert.deepEqual(await ask(async () => ({ status: 200, url: elsewhere, text: async () => assert.fail('read') })), { ok: false, error: 'archive.ph sent the request somewhere else' }, elsewhere);
+  }
   assert.deepEqual(await ask(async () => ({ status: 200, url: 'https://archive.ph/x', text: async () => 'hi' })), { ok: true, status: 200, url: 'https://archive.ph/x', body: 'hi' });
 });
 

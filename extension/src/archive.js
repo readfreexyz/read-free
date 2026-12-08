@@ -89,12 +89,39 @@
     }
   }
 
+  // A snapshot's address as a link to show: an archive.today one, written out in full, or null.
+  // Timemap entries are archive.today's word; written loosely ("https:archive.ph/…"), an address
+  // would be read against the news page's own as a link on it.
+  function snapshotLink(url) {
+    return isArchiveUrl(url) ? new URL(url).href : null;
+  }
+
   // archive.today's CAPTCHA and rate-limit pages are small; real snapshots are megabytes. The word
-  // alone doesn't make one (an article's address or title can hold it): its parts do.
-  const CAPTCHA_PARTS = /<[^>]+\s(?:class|id)=["']?[^"'>]*captcha|<(?:script|iframe)[^>]*\ssrc=["']?[^"'>]*(?:captcha|cf-chl|challenge-platform)|\bsendCaptcha\b|\bcf-chl-/i;
+  // alone doesn't make one (an article's address or title can hold it): its parts do. A class or
+  // id with "captcha" in it, a script or frame loaded from a challenge, or the challenge's own
+  // names.
+  // Read tag by tag and attribute by attribute, each part once: a single pattern for all of it
+  // can go back over the page again and again, and on a page made for that it ran for minutes, on
+  // the thread that reads every archive.today answer.
+  const TAG = /<[^<>]+/g; // from a < to the next < or >
+  const NAMED = /\s(?:class|id)=["']?([^"'>]*)/gi;
+  const SOURCE = /\ssrc=["']?([^"'>]*)/gi;
+  const CHALLENGE = /captcha|cf-chl|challenge-platform/i;
+  function hasCaptchaParts(body) {
+    if (/\bsendCaptcha\b|\bcf-chl-/i.test(body)) return true;
+    if (!CHALLENGE.test(body)) return false;
+    for (const [tag] of body.matchAll(TAG)) {
+      // .slice(2): the attribute comes after the tag's name, not straight after the <
+      for (const [, value] of tag.slice(2).matchAll(NAMED)) if (/captcha/i.test(value)) return true;
+      if (/^<(?:script|iframe)/i.test(tag)) {
+        for (const [, value] of tag.matchAll(SOURCE)) if (CHALLENGE.test(value)) return true;
+      }
+    }
+    return false;
+  }
   function looksBlocked(status, body) {
     if (status === 429) return 'rate-limited';
-    if (body && body.length < 200000 && CAPTCHA_PARTS.test(body)) {
+    if (typeof body === 'string' && body && body.length < 200000 && hasCaptchaParts(body)) {
       return 'captcha';
     }
     return null;
@@ -102,7 +129,7 @@
 
   const archive = {
     MIRRORS, DEFAULT_MIRROR, secondMirror,
-    newestUrl, timemapUrl, mementoAt, searchUrl, checkPage, parseTimemap, newestFirst, toMirror, isArchiveUrl, looksBlocked,
+    newestUrl, timemapUrl, mementoAt, searchUrl, checkPage, parseTimemap, newestFirst, toMirror, isArchiveUrl, snapshotLink, looksBlocked,
   };
   root.NYTFix = Object.assign(root.NYTFix || {}, { archive });
   if (typeof module === 'object' && module.exports) module.exports = archive;

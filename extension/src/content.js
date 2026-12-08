@@ -60,6 +60,7 @@
   // to add once a wall is off takes no waiting.
   let notifyState = notifyLib.fresh();
   let explainedHere = false; // the reason was shown on this page, while archive.today loaded
+  let giveOpened = false; // the donation page, opened from this page's status bar
   // A newer version out, as the service worker answers when the page starts (release.notice()),
   // or null: unknown, none, or no answer yet.
   let newer = null;
@@ -694,7 +695,9 @@
 
       // Pull the article out of a snapshot page: { snapshot, complete }, or null if its text
       // isn't there.
-      const read = async (body, snapshotUrl, snapshotTime) => {
+      const read = async (body, mirrored, snapshotTime) => {
+        const snapshotUrl = archive.snapshotLink(mirrored);
+        if (!snapshotUrl) return null;
         status.stage('extract', 'Pulling out the article text…', { expectedMs: 400 });
         await nextPaint();
         if (stale()) return null;
@@ -879,7 +882,11 @@
       siteName: site.shortName || site.name,
       reason,
       tally: plan.donate && tallyText(plan.next.months),
-      onOpen: () => chrome.runtime.sendMessage({ type: 'nytfix:give' }).catch(() => window.open(plan.donate.href, '_blank', 'noopener')),
+      onOpen: () => {
+        if (giveOpened) return; // one donation page per page
+        giveOpened = true;
+        chrome.runtime.sendMessage({ type: 'nytfix:give' }).catch(() => window.open(plan.donate.href, '_blank', 'noopener'));
+      },
       onGive: () => remember(notifyLib.gave(notifyState)),
       onLater: () => remember(notifyLib.later(notifyState)),
     });

@@ -59,6 +59,25 @@ test('looksBlocked spots rate limits and CAPTCHA pages but not big snapshots', (
   assert.equal(archive.looksBlocked(200, '<html><form id="captcha"><div class="g-recaptcha"></div></form></html>'), 'captcha');
   assert.equal(archive.looksBlocked(200, 'captcha ' + 'x'.repeat(300000)), null);
   assert.equal(archive.looksBlocked(200, '<html>an ordinary page</html>'), null);
+  assert.equal(archive.looksBlocked(200, '<script src="https://challenges.cloudflare.com/cdn-cgi/challenge-platform/x.js"></script>'), 'captcha');
+  assert.equal(archive.looksBlocked(200, '<p>window.sendCaptcha = 1</p>'), 'captcha');
+  assert.equal(archive.looksBlocked(200, '<p>An article about captcha farms</p><a href="/captcha-farms">more</a>'), null, 'the word alone');
+});
+
+test('looksBlocked reads any page under the size limit quickly', () => {
+  // Shapes that made the earlier single pattern go back over the page again and again
+  for (const page of ['<a class='.repeat(22000), `<a${' class=x'.repeat(24000)}`, '<a '.repeat(66000), '<script src='.repeat(16000), `<${' '.repeat(199990)}`, `<a id=${'captcha'.repeat(28000)}`]) {
+    const started = Date.now();
+    archive.looksBlocked(200, page);
+    assert.ok(Date.now() - started < 1000, `${page.slice(0, 12)}…: ${Date.now() - started} ms`);
+  }
+});
+
+test("snapshotLink: an archive.today address written out in full, or nothing", () => {
+  assert.equal(archive.snapshotLink('https://archive.ph/20261114130000/https://www.nytimes.com/x.html'), 'https://archive.ph/20261114130000/https://www.nytimes.com/x.html');
+  assert.equal(archive.snapshotLink('https:archive.ph/20261114130000/x'), 'https://archive.ph/20261114130000/x', 'loosely written: in full');
+  assert.equal(archive.snapshotLink('https:/archive.ph/../../x?q'), 'https://archive.ph/x?q');
+  for (const url of ['javascript:alert(1)', 'http://archive.ph/x', 'https://evil.example/x', '//archive.ph/x', '/x', '', null]) assert.equal(archive.snapshotLink(url), null, String(url));
 });
 
 test('newestUrl asks the chosen mirror for the newest snapshot', () => {

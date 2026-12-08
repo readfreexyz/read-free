@@ -10,14 +10,14 @@
 // 'skip' means it couldn't be checked (a bot check, a refusal, a page drawn by script), which is
 // not a problem with the adapter. Details give counts and selectors, never article text.
 //
-// Pure functions: the caller fetches (the extension, signed out; or tools/site-health.mjs) and
-// parses (DOMParser, or jsdom in Node). See health/specs.js for what each site should show.
+// Pure functions: the caller fetches (tools/site-health.mjs, signed out) and parses (jsdom). Kept
+// out of the extension, which doesn't run them. See health/specs.js for what each site should show.
 (function (root) {
   'use strict';
 
-  const adapter = (root.NYTFix && root.NYTFix.adapter) || (typeof require === 'function' ? require('../src/adapter.js') : null);
-  const extractLib = (root.NYTFix && root.NYTFix.extract) || (typeof require === 'function' ? require('../src/extract.js') : null);
-  const archiveLib = (root.NYTFix && root.NYTFix.archive) || (typeof require === 'function' ? require('../src/archive.js') : null);
+  const adapter = (root.NYTFix && root.NYTFix.adapter) || (typeof require === 'function' ? require('../../extension/src/adapter.js') : null);
+  const extractLib = (root.NYTFix && root.NYTFix.extract) || (typeof require === 'function' ? require('../../extension/src/extract.js') : null);
+  const archiveLib = (root.NYTFix && root.NYTFix.archive) || (typeof require === 'function' ? require('../../extension/src/archive.js') : null);
 
   const BOT_TITLE = /just a moment|attention required|access denied|are you a robot|captcha|security check|verify you are human|pardon our interruption|client challenge/i;
   // A tiny page that only asks for JavaScript (Le Monde's "Client Challenge", 3 KB, status 200)

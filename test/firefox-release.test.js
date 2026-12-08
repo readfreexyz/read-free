@@ -16,6 +16,17 @@ const skip = missing.length ? `needs ${missing.join(', ')}` : process.platform =
 const sha256 = data => createHash('sha256').update(data).digest('hex');
 const SITE = 'https://site.example/';
 
+
+// The extension's copy of the release key (settings.RELEASE_KEY), set to a test key's: the build
+// checks it's the key that signs
+function withReleaseKey(repo, signerLine) {
+  const file = path.join(repo, 'extension', 'src', 'settings.js');
+  const text = fs.readFileSync(file, 'utf8');
+  const keyed = text.replace(/^  const RELEASE_KEY = .*$/m, `  const RELEASE_KEY = '${signerLine.split(' ').slice(-2).join(' ')}';`);
+  if (keyed === text) throw new Error('no RELEASE_KEY line in settings.js');
+  fs.writeFileSync(file, keyed);
+}
+
 test('releases for Firefox', { skip }, async t => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'readfree-firefox-test-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -60,6 +71,7 @@ cd /; rm -rf "${tmp}/signing"
   const key = path.join(tmp, 'key');
   run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'read-free', '-f', key]);
   const ssh = `read-free namespaces="read-free-release" ${fs.readFileSync(`${key}.pub`, 'utf8').split(' ').slice(0, 2).join(' ')}`;
+  withReleaseKey(repo, ssh);
   const installer = path.join(tmp, 'install.sh');
   fs.writeFileSync(installer, fs.readFileSync(path.join(ROOT, 'website', 'install.sh'), 'utf8')
     .replace(/^RELEASE_URLS=.*$/m, `RELEASE_URLS='${SITE} https://mirror.example.github.io/'`).replace(/^SIGNER=.*$/m, `SIGNER='${ssh}'`));
@@ -68,6 +80,18 @@ cd /; rm -rf "${tmp}/signing"
   const good = (more = {}) => { const res = build(more); assert.equal(res.status, 0, res.stdout + res.stderr); return res; };
   const inDist = name => fs.readFileSync(path.join(dist, name));
   const listed = () => fs.readdirSync(dist).filter(f => /xpi$|^updates/.test(f)).sort();
+
+  await t.test('build: refused when the extension holds another release key than the one that signs', () => {
+    const settingsFile = path.join(repo, 'extension', 'src', 'settings.js');
+    const keyed = fs.readFileSync(settingsFile, 'utf8');
+    fs.writeFileSync(settingsFile, keyed.replace(/^ {2}const RELEASE_KEY = 'ssh-ed25519 [^']+';$/m, "  const RELEASE_KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBi4VHqm1yI6zN0xDmD4rMB1ARgBpGI8MmNAhkV8hwEz';"));
+    commit('0.9.0');
+    const res = build();
+    assert.notEqual(res.status, 0);
+    assert.match(res.stderr, /doesn't have this key as RELEASE_KEY/);
+    assert.equal(signings(), 0, 'stopped before Mozilla');
+    fs.writeFileSync(settingsFile, keyed);
+  });
 
   await t.test('build: the committed extension, signed once, with updates.json and the page linking to it', () => {
     commit('1.0.0');

@@ -22,11 +22,15 @@
   // send Access-Control-Allow-Origin: * (GitHub Pages does; check others with curl -I). Empty:
   // TIP_URL only.
   const DONATIONS_URLS = Object.freeze(['https://readfree.xyz/donate.json', 'https://readfreexyz.github.io/donate.json']);
-  // Where releases are published (tools/release.sh), tried in order: the site, then mirrors,
+  // Where releases are published (tools/release.sh), all asked: the site, then mirrors,
   // each ending in /, e.g. 'https://readfree.example/'. website/install.sh has the same list
   // (a test checks); the toolbar menu reads latest.txt there to say a new version is out, and
   // links to the first (src/release.js). Empty: no notice.
   const RELEASE_URLS = Object.freeze(['https://readfree.xyz/', 'https://readfreexyz.github.io/']);
+  // The release key's public half (tools/release.sh keygen writes it here and in the install
+  // scripts; the build checks they agree). latest.txt is believed only with its signature by it
+  // (src/release.js).
+  const RELEASE_KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINYpjAv6OljQ8lBV7Chb0mZHXwxxMKSBS/0FbxiJLCPn';
   // The extension's own page for it (give/): Ko-fi's donation panel, inside the extension.
   const GIVE_PAGE = 'give/give.html';
   // Where the money a reader withheld can go instead: UNRWA's own donation page (it sends each
@@ -133,7 +137,7 @@
     return { address: REPORT_TO, href: `mailto:${REPORT_TO}?${query}` };
   }
 
-  const settings = { KEY, DEFAULTS, TIP_URL, DONATIONS_URLS, RELEASE_URLS, GIVE_PAGE, AID_URL, REPORT_TO, normalize, load, save, isOn, setSite, onChange, tipLink, aidLink, isFirefox, browserName, reportLink };
+  const settings = { KEY, DEFAULTS, TIP_URL, DONATIONS_URLS, RELEASE_URLS, RELEASE_KEY, GIVE_PAGE, AID_URL, REPORT_TO, normalize, load, save, isOn, setSite, onChange, tipLink, aidLink, isFirefox, browserName, reportLink };
   root.NYTFix = Object.assign(root.NYTFix || {}, { settings });
   if (typeof module === 'object' && module.exports) module.exports = settings;
 })(globalThis);

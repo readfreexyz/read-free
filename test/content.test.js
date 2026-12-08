@@ -46,7 +46,7 @@ const timemapUrl = article => `https://archive.ph/timemap/${article}`;
 const newestUrl = (article, host = 'archive.ph') => `https://${host}/newest/${article}`;
 const snapshotUrl = (ms, article = ARTICLE) => mementoUrl(article, ms, 'https://archive.ph');
 const ok = body => ({ ok: true, status: 200, url: 'ignored', body });
-const statusText = page => page.doc.getElementById('nytfix-status')?.shadowRoot.querySelector('.label').textContent;
+const statusText = page => page.doc.getElementById('nytfix-status')?.nytfixShadow.querySelector('.label').textContent;
 const LIVE = 'https://www.nytimes.com/live/2026/11/13/us/test-live-blog';
 // The paywalled live page shows 3 short paragraphs (~420 characters).
 const COMPLETE = snapshotHtml({ paragraphs: 12 }); // ~2,000 characters
@@ -134,6 +134,8 @@ function boot({ url = ARTICLE, html = livePageHtml(), responses = {}, storage = 
   // jsdom quietly makes a global of it instead (0.22.0 shipped one, "newer"). So a global the
   // scripts didn't mean to make fails the test when the page is closed.
   const before = new Set(Object.getOwnPropertyNames(window));
+  // jsdom's clicks are all made by script, which the extension's buttons ignore on a real page
+  window.NYTFix = { acceptScriptClicks: true };
   for (const src of scripts) window.eval(src);
   // (window[0], window[1]…: the page's frames, not globals)
   const leaked = () => Object.getOwnPropertyNames(window).filter(name => !before.has(name) && !MEANT_GLOBALS.has(name) && !/^\d+$/.test(name));
@@ -151,7 +153,7 @@ function boot({ url = ARTICLE, html = livePageHtml(), responses = {}, storage = 
     banner: () => doc.getElementById('nytfix-banner'),
     button: label => [...(doc.getElementById('nytfix-banner')?.querySelectorAll('button') || [])].find(b => b.textContent === label),
     // The status bar's own button or link (a link ends in ↗)
-    barButton: label => [...(doc.getElementById('nytfix-status')?.shadowRoot.querySelectorAll('.act button, .act a') || [])].find(b => b.textContent.replace(/ \u2197$/, '') === label),
+    barButton: label => [...(doc.getElementById('nytfix-status')?.nytfixShadow.querySelectorAll('.act button, .act a') || [])].find(b => b.textContent.replace(/ \u2197$/, '') === label),
     close: () => {
       const stray = leaked();
       window.close();
@@ -816,7 +818,7 @@ test("the service worker doesn't answer about a newer version: the wall still co
       await waitFor(() => statusText(page));
       assert.match(statusText(page), /Removed the login wall/, label);
       assert.doesNotMatch(statusText(page), /Something went wrong/, label);
-      assert.equal(page.doc.getElementById('nytfix-status').shadowRoot.querySelector('.newer'), null, label);
+      assert.equal(page.doc.getElementById('nytfix-status').nytfixShadow.querySelector('.newer'), null, label);
     } finally {
       page.close();
     }
@@ -831,10 +833,10 @@ test('a newer version out: the status bar says so once the wall is off, with how
   const newer = { version: '0.22.0', href: 'https://readfree.xyz/#update', text: 'Read Free 0.22.0 is out' };
   const page = boot({ html: livePageHtml({ wall: 'login' }), storage, newer });
   try {
-    const note = await waitFor(() => page.doc.getElementById('nytfix-status')?.shadowRoot.querySelector('.newer'));
+    const note = await waitFor(() => page.doc.getElementById('nytfix-status')?.nytfixShadow.querySelector('.newer'));
     assert.match(note.querySelector('.ask-text').textContent, /^Read Free 0\.22\.0 is out\./);
     assert.equal(note.querySelector('a').href, 'https://readfree.xyz/#update');
-    assert.equal(page.doc.getElementById('nytfix-status').shadowRoot.querySelector('.ask:not(.newer)'), null, 'no donation link with it');
+    assert.equal(page.doc.getElementById('nytfix-status').nytfixShadow.querySelector('.ask:not(.newer)'), null, 'no donation link with it');
     assert.deepEqual(page.fetched, [], 'nothing fetched for it');
     assert.equal(storage.data.notify.update.lastAt > 0, true, 'remembered, so it waits three days');
   } finally {
@@ -1952,7 +1954,7 @@ test("reuters: the first wall off says why Reuters is boycotted, with its source
   const first = boot({ url, html: reutersLivePageHtml({ modal: true }), storage });
   try {
     await waitFor(() => /Removed Reuters's wall\.$/.test(statusText(first) || ''));
-    const shadow = first.doc.getElementById('nytfix-status').shadowRoot;
+    const shadow = first.doc.getElementById('nytfix-status').nytfixShadow;
     assert.equal(shadow.querySelector('.why').hidden, false);
     assert.match(shadow.querySelector('.why-head').textContent, /Why we don't pay Reuters/);
     assert.match(shadow.querySelector('.source').href, /^https:\/\/fair\.org\//);
@@ -2011,8 +2013,8 @@ test('the donation link says what the reader read this month and roughly what it
     months: { [month]: { nyt: { read: 9, paid: 9 }, ft: { read: 2, paid: 2 } } } } });
   const asked = boot({ url, html: reutersLivePageHtml({ modal: true }), storage: record(), scripts });
   try {
-    await waitFor(() => asked.doc.getElementById('nytfix-status')?.shadowRoot.querySelector('.ask'));
-    const words = asked.doc.getElementById('nytfix-status').shadowRoot.querySelector('.ask-text').textContent;
+    await waitFor(() => asked.doc.getElementById('nytfix-status')?.nytfixShadow.querySelector('.ask'));
+    const words = asked.doc.getElementById('nytfix-status').nytfixShadow.querySelector('.ask-text').textContent;
     assert.match(words, /^This month: 12 articles from 3 outlets, about \$\d+ in subscriptions you didn't pay them\. .*chip in/);
   } finally {
     asked.close();
@@ -2021,7 +2023,7 @@ test('the donation link says what the reader read this month and roughly what it
   try {
     await waitFor(() => donated.mark() === 'lifted');
     await sleep(50);
-    assert.equal(donated.doc.getElementById('nytfix-status')?.shadowRoot.querySelector('.ask') ?? null, null, 'never asked again');
+    assert.equal(donated.doc.getElementById('nytfix-status')?.nytfixShadow.querySelector('.ask') ?? null, null, 'never asked again');
   } finally {
     donated.close();
   }
@@ -2177,7 +2179,7 @@ function unknownWall({ upsell = null, popup = null, shown = true } = {}) {
   if (popup !== null) html = html.replace(/(<div id="gateway-content"[^>]*>)[\s\S]*?<div><\/div><\/div>/, `$1${popup}</div>`);
   return shown ? html.replace('<div id="gateway-content"', '<div id="gateway-content" data-shown') : html;
 }
-const offerButton = page => page.doc.getElementById('nytfix-status')?.shadowRoot.querySelector('.offer .accept');
+const offerButton = page => page.doc.getElementById('nytfix-status')?.nytfixShadow.querySelector('.offer .accept');
 const good = { [timemapUrl(ARTICLE)]: ok(timemapFor(ARTICLE, [T[3]])), [snapshotUrl(T[3])]: ok(COMPLETE) };
 
 test('a wall with none of the known marks, but shown by NYT over a cut article: handled like any other', async () => {
@@ -2201,7 +2203,7 @@ test("something unknown that NYT shows: after a wait NYT's version goes back up,
     await sleep(700); // the known-wall watch sees the popup on screen now: it must not act by itself
     assert.deepEqual(page.fetched, []);
     assert.deepEqual(await page.state(), { site: 'nyt', state: 'idle', mark: null, restored: false, missed: 'hidden', article: true, inPage: false });
-    const mail = page.doc.getElementById('nytfix-status').shadowRoot.querySelector('.offer a');
+    const mail = page.doc.getElementById('nytfix-status').nytfixShadow.querySelector('.offer a');
     assert.match(mail.href, /^mailto:/);
     assert.ok(!decodeURIComponent(mail.href).includes('nytimes.com'), 'never the address');
     button.click();

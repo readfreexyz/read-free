@@ -18,6 +18,13 @@
   const OFF_CLASS = 'nytfix-off'; // on <html> when the reader asked for the site's version: site CSS then shows the wall
 
   const clean = s => s.replace(/\s+/g, ' ').trim();
+  // A click the reader made (a mouse, the keyboard, assistive technology), not one the page's
+  // scripts made: the banner and the placeholder are in the page, where its scripts can find
+  // their buttons and click them (el.click(), or an event of their own), and those clicks aren't
+  // trusted. acceptScriptClicks is for the tests, whose clicks are all made by script; a page
+  // can't set it, as it can't see the extension's scripts. (The status bar is out of their reach.)
+  const byReader = event => event.isTrusted === true || root.NYTFix?.acceptScriptClicks === true;
+  const onReaderClick = onClick => event => { if (byReader(event)) onClick(event); };
 
   // The live article body: every element matching site.live.body (The New Yorker splits it into
   // several chunks with ads in between), or none (FT's barrier page has no article).
@@ -150,7 +157,7 @@
           button.type = 'button';
           button.className = 'nytfix-loading-action';
           button.textContent = action.text;
-          button.addEventListener('click', action.onClick);
+          button.addEventListener('click', onReaderClick(action.onClick));
           box.append(button);
         }
         unhide();
@@ -338,6 +345,8 @@
     text.textContent = message;
     banner.append(text);
     for (const { text: label, href, title } of links) {
+      // Written out in full, https or an email: nothing read against the page's own address
+      if (typeof href !== 'string' || !/^(?:https:\/\/|mailto:)/i.test(href)) continue;
       const a = doc.createElement('a');
       a.href = href;
       // An email (Report a problem) opens the reader's mail app, not a tab
@@ -353,7 +362,7 @@
       const b = doc.createElement('button');
       b.type = 'button';
       b.textContent = label;
-      b.addEventListener('click', onClick);
+      b.addEventListener('click', onReaderClick(onClick));
       banner.append(b);
     }
     const section = liveArticleBody(doc, site);

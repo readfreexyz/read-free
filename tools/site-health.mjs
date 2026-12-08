@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs the site health checks (extension/health/checks.js) from the command line: for each
+// Runs the site health checks (tools/health/checks.js) from the command line: for each
 // supported site, its homepage, then sample articles, fetched signed out like a first-time
 // reader. Prints one line per check: pass, fail, or skip (couldn't check: a bot check, a refusal,
 // a page drawn by script). Records structure and counts only, never article text.
@@ -45,8 +45,8 @@ const archive = require(path.join(root, 'extension/src/archive.js'));
 // The adapters register themselves in globalThis.NYTFix.sites.
 require(path.join(root, 'extension/src/adapter.js'));
 for (const f of fs.readdirSync(path.join(root, 'extension/sites')).filter(f => f.endsWith('.js'))) require(path.join(root, 'extension/sites', f));
-const health = require(path.join(root, 'extension/health/checks.js'));
-const specs = require(path.join(root, 'extension/health/specs.js'));
+const health = require(path.join(root, 'tools/health/checks.js'));
+const specs = require(path.join(root, 'tools/health/specs.js'));
 const sites = globalThis.NYTFix.sites;
 
 // No user-agent of its own: Node's ("node") says it's a script, as it is. Never a browser's.

@@ -166,9 +166,10 @@ Click the icon for the menu:
   the error banner's, with what the menu says about the page.
 - **Read Free [version] is out**, at the top, for a copy loaded by hand, once a release is a
   day old, with **Get it** (the site's update steps). Once a day, in the background, Read Free
-  reads the release's version from its own site (`RELEASE_URLS`), and the menu does too when it
-  opens if a day has passed: no cookies, no referrer, nothing about you, and never from article
-  pages ([docs/auto-update.md](docs/auto-update.md#the-update-notice)).
+  reads the release's version and its signature from its site and mirror (`RELEASE_URLS`), and
+  believes only a version signed by the release key, and the menu does too when it opens if a day
+  has passed: no cookies, no referrer, nothing about you, and never from article pages
+  ([docs/auto-update.md](docs/auto-update.md#the-update-notice)).
 
 archive.today takes 8–15 seconds to send a snapshot nobody has asked for recently, and sometimes
 much longer, so the extension waits up to 90 seconds. It asks for the newest snapshot directly,
@@ -390,10 +391,10 @@ daily check on GitHub (`.github/workflows/site-health.yml`), and readers' report
 | `extension/src/scroll.js` | Remembers where the reader last scrolled to themselves, ignoring scrolls NYT makes on its own. |
 | `extension/src/cache.js` | Keeps extracted text in `chrome.storage.local` for 30 days (up to 50 MB, oldest dropped first), and "no snapshot yet" answers and copies that may be missing their end for 30 minutes. A small info entry beside each article (when saved, how big) lets it trim without reading every article. |
 | `extension/src/content.js` | Reads the settings first (and leaves the page alone where the extension is off), then runs the whole sequence when the paywall appears or the menu's button is pressed: cache first, then the newest snapshot in one request (`/newest/`). Only if that one is incomplete or doesn't come through does it ask for the snapshot list (`/timemap/`, which sometimes hangs) and try older ones, up to three snapshots in all. Starts over when the site navigates in-page. |
-| `extension/src/settings.js` | The settings in `chrome.storage.sync`: on or off everywhere, the sites turned off (by adapter id), the archive.today address; and the donation link. |
+| `extension/src/settings.js` | The settings in `chrome.storage.sync`: on or off everywhere, the sites turned off (by adapter id), the archive.today address; the donation link; and the release addresses and key (`RELEASE_URLS`, `RELEASE_KEY`). |
 | `extension/src/notify.js` | Decides what the status bar adds once a wall is off: the outlet's reason (once, then on request), the donation link (rarely), or no notification at all. |
 | `extension/src/reasons.js` | Why each outlet is boycotted: one documented criticism of its Gaza coverage and its source. |
-| `extension/src/release.js` | "Read Free [version] is out", for copies loaded by hand (the menu, the toolbar icon's ↑, the status bar): `latest.txt` from the release addresses (`RELEASE_URLS`), at most once a day. |
+| `extension/src/release.js` | "Read Free [version] is out", for copies loaded by hand (the menu, the toolbar icon's ↑, the status bar): `latest.txt` and its signature from every release address (`RELEASE_URLS`), at most once a day, checked against the release key (`RELEASE_KEY`, the browser's own Ed25519); the newest signed release counts. |
 | `extension/src/donations.js` | The ways to give to Read Free: the list from Read Free's site (`DONATIONS_URLS`), checked and kept, or the built-in Ko-fi link. |
 | `extension/src/tally.js` | The reader's tally in figures and words, and what subscribing would have cost: each outlet's regular price with its source, and the exchange rates. |
 | `extension/popup/` | The toolbar menu. `view.js` turns the tab's state (asked of its content script with `nytfix:state`) and the settings into words and a button. |

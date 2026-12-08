@@ -21,6 +21,17 @@ const skip = missing.length ? `needs ${missing.join(', ')}` : process.platform =
 // The address list the shipped script holds, as the extension's
 const scriptUrls = text => (text.match(/^RELEASE_URLS='(.*)'$/m)?.[1] || '').split(/\s+/).filter(Boolean);
 
+
+// The extension's copy of the release key (settings.RELEASE_KEY), set to a test key's: the build
+// checks it's the key that signs
+function withReleaseKey(repo, signerLine) {
+  const file = path.join(repo, 'extension', 'src', 'settings.js');
+  const text = fs.readFileSync(file, 'utf8');
+  const keyed = text.replace(/^  const RELEASE_KEY = .*$/m, `  const RELEASE_KEY = '${signerLine.split(' ').slice(-2).join(' ')}';`);
+  if (keyed === text) throw new Error('no RELEASE_KEY line in settings.js');
+  fs.writeFileSync(file, keyed);
+}
+
 test('the install script and the extension list the same release addresses', () => {
   assert.deepEqual(scriptUrls(fs.readFileSync(INSTALLER, 'utf8')), [...settings.RELEASE_URLS]);
   for (const url of settings.RELEASE_URLS) assert.match(url, /^https:\/\/[^\s']+\/$/);
@@ -52,15 +63,18 @@ test('install, update, and refusing every bad release', { skip }, async t => {
   // the site makes it send the first 1000 bytes of each zip.
   const SERVER = `
     const fs = require('fs'), path = require('path'), https = require('https');
-    const [site, key, cert] = process.argv.slice(1);
+    const [site, key, cert, second] = process.argv.slice(1);
     const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (req, res) => {
-      const file = path.join(site, path.basename(decodeURIComponent(req.url)));
+      const file = path.join(req.url.startsWith('/b/') ? second : site, path.basename(decodeURIComponent(req.url)));
       if (!fs.existsSync(file)) { res.writeHead(404).end(); return; }
       const body = fs.readFileSync(file);
       res.writeHead(200).end(file.endsWith('.zip') && fs.existsSync(path.join(site, '.truncate')) ? body.subarray(0, 1000) : body);
     });
     server.listen(0, 'localhost', () => console.log(server.address().port));`;
-  const server = spawn(process.execPath, ['-e', SERVER, site, path.join(tmp, 'tls.key'), path.join(tmp, 'tls.crt')], { stdio: ['ignore', 'pipe', 'inherit'] });
+  // A second address on the same server: /b/
+  const second = path.join(tmp, 'second');
+  fs.mkdirSync(second);
+  const server = spawn(process.execPath, ['-e', SERVER, site, path.join(tmp, 'tls.key'), path.join(tmp, 'tls.crt'), second], { stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(() => server.kill());
   const port = await new Promise((resolve, reject) => {
     server.stdout.once('data', chunk => resolve(String(chunk).trim()));
@@ -80,6 +94,7 @@ test('install, update, and refusing every bad release', { skip }, async t => {
   const repo = path.join(tmp, 'repo');
   fs.cpSync(path.join(ROOT, 'extension'), path.join(repo, 'extension'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'website'), path.join(repo, 'website'), { recursive: true });
+  withReleaseKey(repo, signer);
   run('git', ['init', '-q'], { cwd: repo });
   const git = (...args) => run('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...args], { cwd: repo });
   const dist = path.join(tmp, 'dist');
@@ -262,6 +277,24 @@ test('install, update, and refusing every bad release', { skip }, async t => {
     assert.match(res.stdout, /localhost:1\/: no answer[\s\S]*updated: 1\.0\.10 -> 1\.1\.0/, 'the failure is logged with the update');
   });
 
+  await t.test("an address with an older release doesn't hold back a newer one at the next", () => {
+    // The first address has 1.0.9, signed (behind, or in the wrong hands); the second 1.1.0
+    const old = release('1.0.9');
+    for (const f of fs.readdirSync(dist)) fs.copyFileSync(path.join(dist, f), path.join(second, f));
+    assert.match(old.latest, /version=1\.0\.9/);
+    release('1.1.1');
+    publish();
+    writeScript(`${url}b/ ${url}`, signer);
+    const res = sh('update');
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(installed(), '1.1.1');
+    assert.ok(res.stdout.includes(`updated: 1.1.0 -> 1.1.1 (from ${url})`), res.stdout);
+    // Both behind: up to date, nothing installed
+    assert.equal(sh('update').status, 0);
+    assert.equal(installed(), '1.1.1');
+    writeScript(url, signer);
+  });
+
   await t.test('plain http, or no key, is refused before anything is fetched', () => {
     writeScript(url.replace('https:', 'http:'), signer);
     assert.match(sh('update').stderr, /not an https address/);
@@ -285,6 +318,6 @@ test('install, update, and refusing every bad release', { skip }, async t => {
   await t.test('status', () => {
     const res = sh('status');
     assert.equal(res.status, 0);
-    assert.match(res.stdout, /version: 1\.1\.0/);
+    assert.match(res.stdout, /version: 1\.1\.1/);
   });
 });
